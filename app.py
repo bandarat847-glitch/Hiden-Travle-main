@@ -1,14 +1,18 @@
 import hashlib
 import hmac
+import html
+import json
 import os
 import re
 import sqlite3
+import time
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
 from flask import Flask, jsonify, request
+from urllib.request import Request, urlopen
 
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -47,13 +51,16 @@ PAYHERE_PAYMENT_METHODS = {
 
 app = Flask(__name__)
 
+MYTICKET_REFRESH_SECONDS = 15 * 60
+myticket_cache = {"expires": 0, "parties": None}
+
 PARTIES = [
-    (1, "BYE 2026", "The Grand Mountain Hotel, Matale", "December 31, 2026", "New Year Eve", "Festival", 2500, "From Rs. 2,500", "https://assets.mytickets.lk/images/events/BYE%202026/Untitled%20Design%20(4).jpg-1795876540425.jpeg", "A New Year celebration featuring Falan Andrea, CENTIGRADZ and Senanayaka Weraliyadda.", "Falan Andrea, CENTIGRADZ, Senanayaka Weraliyadda", "https://mytickets.lk/events/bye-2026"),
-    (2, "NYE Celebrations", "Betaz Hiriketiya", "December 31, 2026", "New Year Eve", "Beach", 4500, "From Rs. 4,500", "https://assets.mytickets.lk/images/events/NYE%20Celebrations/NYE%20(MyTickets.lk%201080%20x%201080).jpg-1796728490745.jpeg", "A coastal New Year celebration with live music and electronic sets at Hiriketiya.", "Harmonic Forest, K Logan, Rashen Kahaduwaarachchi", "https://mytickets.lk/events/nye-celebrations"),
-    (3, "IBIZA - New Year's Eve", "IBIZA Mirissa", "December 31, 2026", "New Year Eve", "Beach", 2000, "From Rs. 2,000", "https://assets.mytickets.lk/images/events/IBIZA%20-%20New%20Year's%20EVE/WhatsApp%20Image%202026-12-24%20at%209.13.40%20AM-1798093977684.jpeg", "A beachside New Year Eve party at IBIZA Mirissa.", "Line-up announced by the venue", "https://mytickets.lk/events/ibiza-new-year-s-eve"),
-    (4, "The Jungle New Year's Eve", "Secret Jungle, Dikwella", "December 31, 2026", "New Year Eve", "Festival", 18000, "Packages from Rs. 18,000", "https://assets.mytickets.lk/images/events/The%20Jungle%20New%20Year's%20Eve/Gemini_Generated_Image_6cbixl6cbixl6cbi-1793774753902.jfif", "A jungle New Year Eve party with general entry and private table packages.", "General and VIP packages; line-up on the booking page", "https://mytickets.lk/events/the-jungle-new-year-s-eve-ner3v"),
-    (5, "Claw Nightclub Hiriketiya", "Claw Nightclub Hiriketiya", "Season listing", "Check official page", "Club", 5000, "Phase One Rs. 5,000", "https://assets.mytickets.lk/images/events/Claw%20Nightclub%20Hiriketiya/620680af-0fcb-4bdd-a370-a1c9e92107d9-1798468550162.jpeg", "A Secret Jungle Crew nightclub night in Hiriketiya.", "Secret Jungle Crew", "https://mytickets.lk/events/claw-nightclub-hiriketiya"),
-    (6, "Secret Jungle Party - January", "Secret Jungle, Dikwella", "January 1, 2027", "Friday night", "Festival", 10000, "From Rs. 10,000", "/trails/5.jpg", "Weekly January Friday party lineup at Secret Jungle. Later January dates are shown on the official booking page.", "Friday nights: January 1, 8, 15, 22 and 29", "https://mytickets.lk/events/secret-jungle-party-january-lineup"),
+    (1, "BYE 2026", "The Grand Mountain Hotel Matale", "December 30, 2026", "6:00 PM", "Festival", 2500, "From Rs. 2,500", "https://assets.mytickets.lk/images/events/BYE%202026/Untitled%20Design%20(4).jpg-1795876540425.jpeg", "A New Year celebration featuring Falan Andrea, CENTIGRADZ and Senanayaka Weraliyadda.", "Falan Andrea, CENTIGRADZ, Senanayaka Weraliyadda", "https://mytickets.lk/events/bye-2026"),
+    (2, "NYE Celebrations", "Betaz Hiriketiya", "December 31, 2026", "5:00 PM", "Beach", 4500, "From Rs. 4,500", "https://assets.mytickets.lk/images/events/NYE%20Celebrations/NYE%20(MyTickets.lk%201080%20x%201080).jpg-1796728490745.jpeg", "A coastal New Year celebration with live music and electronic sets at Hiriketiya.", "Harmonic Forest, K Logan, Rashen Kahaduwaarachchi", "https://mytickets.lk/events/nye-celebrations"),
+    (3, "IBIZA - New Year's EVE", "IBIZA Mirissa", "December 31, 2026", "7:00 PM", "Beach", 2000, "From Rs. 2,000", "https://assets.mytickets.lk/images/events/IBIZA%20-%20New%20Year's%20EVE/WhatsApp%20Image%202026-12-24%20at%209.13.40%20AM-1798093977684.jpeg", "A beachside New Year Eve party at IBIZA Mirissa.", "Line-up announced by the venue", "https://mytickets.lk/events/ibiza-new-year-s-eve"),
+    (4, "The Jungle New Year's Eve", "Secret Jungle", "December 31, 2026", "7:00 PM", "Festival", 18000, "Packages from Rs. 18,000", "https://assets.mytickets.lk/images/events/The%20Jungle%20New%20Year's%20Eve/Gemini_Generated_Image_6cbixl6cbixl6cbi-1793774753902.jfif", "A jungle New Year Eve party with general entry and private table packages.", "General and VIP packages; line-up on the booking page", "https://mytickets.lk/events/the-jungle-new-year-s-eve-ner3v"),
+    (5, "Claw Nightclub Hiriketiya", "Claw Nightclub Hiriketiya", "December 31, 2026", "9:00 PM", "Club", 5000, "Phase One Rs. 5,000", "https://assets.mytickets.lk/images/events/Claw%20Nightclub%20Hiriketiya/620680af-0fcb-4bdd-a370-a1c9e92107d9-1798468550162.jpeg", "A Secret Jungle Crew nightclub night in Hiriketiya.", "Secret Jungle Crew", "https://mytickets.lk/events/claw-nightclub-hiriketiya"),
+    (6, "Secret Jungle Party (January Lineup)", "Secret Jungle", "January 1, 2027", "7:00 PM", "Festival", 10000, "From Rs. 10,000", "/trails/5.jpg", "Weekly January Friday party lineup at Secret Jungle. Later January dates are shown on the official booking page.", "Friday nights: January 1, 8, 15, 22 and 29", "https://mytickets.lk/events/secret-jungle-party-january-lineup"),
 ]
 
 TRIPS = {
@@ -139,6 +146,88 @@ def party_dict(row):
     }
 
 
+def fetch_mytickets_party(party):
+    ticket_url = party.get("ticket_url") or party["ticketUrl"]
+    request = Request(ticket_url, headers={"User-Agent": "Mozilla/5.0"})
+    with urlopen(request, timeout=12) as response:
+        source = response.read().decode("utf-8", errors="replace")
+
+    script_pattern = r"<script[^>]*>(.*?)</script>"
+    event_data = None
+    for script in re.findall(script_pattern, source, flags=re.I | re.S):
+        try:
+            data = json.loads(script)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if isinstance(data, dict):
+            data = [data]
+        if isinstance(data, list):
+            event_data = next(
+                (item for item in data if isinstance(item, dict) and item.get("@type") == "Event"),
+                None,
+            )
+            if event_data:
+                break
+
+    if event_data is None:
+        raise ValueError("MyTickets event data was not found")
+
+    location_data = event_data.get("location") or {}
+    location = location_data.get("name") if isinstance(location_data, dict) else party["location"]
+    if not location:
+        location = party["location"]
+
+    image = event_data.get("image")
+    if isinstance(image, list):
+        image = image[0] if image else party["image"]
+    image = image or party["image"]
+
+    performers = event_data.get("performer") or []
+    line_up = ", ".join(
+        performer.get("name")
+        for performer in performers
+        if isinstance(performer, dict) and performer.get("name")
+    ) or party.get("line_up") or party["lineUp"]
+
+    offers = event_data.get("offers") or {}
+    price = offers.get("lowPrice") if isinstance(offers, dict) else None
+    try:
+        price = int(price)
+    except (TypeError, ValueError):
+        price = party["price"]
+
+    date_text = party["date"]
+    time_text = party["time"]
+    start_date = event_data.get("startDate")
+    if start_date:
+        try:
+            start = datetime.fromisoformat(start_date.replace("Z", "+00:00"))
+            start = start.astimezone(timezone(timedelta(hours=5, minutes=30)))
+            date_text = f"{start.strftime('%B')} {start.day}, {start.year}"
+            time_text = start.strftime("%I:%M %p").lstrip("0")
+        except ValueError:
+            pass
+
+    description = html.unescape(re.sub(r"\s+", " ", event_data.get("description") or ""))
+    description = description.strip() or party["description"]
+    title = html.unescape(event_data.get("name") or party["title"])
+
+    return {
+        "id": party["id"],
+        "title": title,
+        "location": html.unescape(location),
+        "date": date_text,
+        "time": time_text,
+        "category": party["category"],
+        "price": price,
+        "priceLabel": f"From Rs. {price:,}",
+        "image": image,
+        "description": description,
+        "lineUp": line_up,
+        "ticketUrl": ticket_url,
+    }
+
+
 def payhere_is_configured():
     return bool(PAYHERE_MERCHANT_ID and PAYHERE_MERCHANT_SECRET and PAYHERE_NOTIFY_URL)
 
@@ -154,9 +243,43 @@ def health():
 
 @app.get("/api/parties")
 def list_parties():
+    if request.args.get("refresh") == "1":
+        myticket_cache["expires"] = 0
+        myticket_cache["parties"] = None
     with db() as connection:
         rows = connection.execute("SELECT * FROM parties ORDER BY id").fetchall()
-    return jsonify([party_dict(row) for row in rows])
+    fallback = [party_dict(row) for row in rows]
+
+    now = time.time()
+    if myticket_cache["parties"] is not None and now < myticket_cache["expires"]:
+        return jsonify(myticket_cache["parties"])
+
+    live_parties = []
+    for party in fallback:
+        try:
+            live_party = fetch_mytickets_party(party)
+            live_parties.append(live_party)
+            with db() as connection:
+                connection.execute(
+                    """
+                    UPDATE parties SET title=?, location=?, date=?, time=?, price=?,
+                        price_label=?, image=?, description=?, line_up=?, ticket_url=?
+                    WHERE id=?
+                    """,
+                    (
+                        live_party["title"], live_party["location"], live_party["date"],
+                        live_party["time"], live_party["price"], live_party["priceLabel"],
+                        live_party["image"], live_party["description"], live_party["lineUp"],
+                        live_party["ticketUrl"], live_party["id"],
+                    ),
+                )
+        except Exception as exc:
+            app.logger.warning("Could not refresh MyTickets party %s: %s", party["id"], exc)
+            live_parties.append(party)
+
+    myticket_cache["parties"] = live_parties
+    myticket_cache["expires"] = now + MYTICKET_REFRESH_SECONDS
+    return jsonify(live_parties)
 
 
 @app.get("/api/parties/<int:party_id>")

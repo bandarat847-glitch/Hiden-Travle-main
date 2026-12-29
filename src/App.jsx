@@ -1,6 +1,6 @@
 import React, { useState, useEffect, createContext, useContext, useMemo } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useNavigate } from 'react-router-dom';
-import { Compass, Map as MapIcon, Calendar, User, Search, Menu, X, ArrowRight, Heart, Star, Leaf, Users, Sparkles, Settings, Palette, Save, RefreshCw, Filter, Clock, DollarSign, ArrowLeft, TrendingUp, PartyPopper } from 'lucide-react';
+import { Compass, Map as MapIcon, Calendar, User, Search, Menu, X, ArrowRight, Heart, Star, Leaf, Users, Sparkles, Settings, Palette, Save, RefreshCw, Filter, Clock, DollarSign, ArrowLeft, TrendingUp, PartyPopper, BriefcaseBusiness } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { hiddenTrails } from './data/mockData';
 import DashboardPage from './components/DashboardPage';
@@ -9,6 +9,10 @@ import TrailImage from './components/TrailImage';
 import BuddyFinderPage from './components/BuddyFinderPage';
 import PartyPage from './components/PartyPage';
 import TripBookingPage from './components/TripBookingPage';
+import VehicleRentalPage from './components/VehicleRentalPage';
+import ServicesPage from './components/ServicesPage';
+import FoodPage from './components/FoodPage';
+import AccommodationPage from './components/AccommodationPage';
 // --- Theme Context for Color Caching ---
 const ThemeContext = createContext();
 const AuthContext = createContext();
@@ -123,6 +127,7 @@ const Navbar = () => {
           <Link to="/planner" className="text-sm font-medium transition-colors hover:text-emerald-400">Trip Planner</Link>
           <Link to="/buddy" className="text-sm font-medium transition-colors hover:text-emerald-400">Buddy Finder</Link>
           <Link to="/party" className="text-sm font-medium transition-colors hover:text-emerald-400">Party</Link>
+          <Link to="/services" className="text-sm font-medium transition-colors hover:text-emerald-400">Services</Link>
           <Link to="/dashboard" className="text-sm font-medium transition-colors hover:text-emerald-400">
             <TrendingUp size={16} className="inline mr-1" />
             Dashboard
@@ -171,6 +176,10 @@ const Navbar = () => {
             <Link to="/party" className="py-2 text-lg flex items-center gap-2">
               <PartyPopper size={20} />
               Party
+            </Link>
+            <Link to="/services" className="py-2 text-lg flex items-center gap-2">
+              <BriefcaseBusiness size={20} />
+              Services
             </Link>
             <Link to="/dashboard" className="py-2 text-lg flex items-center gap-2">
               <TrendingUp size={20} />
@@ -222,6 +231,7 @@ const Footer = () => (
           <li><Link to="/planner">Smart Planner</Link></li>
           <li><Link to="/buddy">Find Buddy</Link></li>
           <li><Link to="/party">Sri Lanka Parties</Link></li>
+          <li><Link to="/services">Services</Link></li>
         </ul>
       </div>
       <div>
@@ -1491,6 +1501,10 @@ const App = () => {
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/buddy" element={<BuddyFinderPage />} />
               <Route path="/party" element={<PartyPage />} />
+              <Route path="/services" element={<ServicesPage />} />
+              <Route path="/food" element={<FoodPage />} />
+              <Route path="/accommodation" element={<AccommodationPage />} />
+              <Route path="/rentals" element={<VehicleRentalPage />} />
               <Route path="/booking/confirmation" element={<TripBookingPage />} />
               <Route path="/booking/:tripId" element={<TripBookingPage />} />
             </Routes>

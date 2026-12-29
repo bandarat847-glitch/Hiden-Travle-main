@@ -16,9 +16,9 @@ const fallbackParties = [
   {
     id: 1,
     title: 'BYE 2026',
-    location: 'The Grand Mountain Hotel, Matale',
-    date: 'December 31, 2026',
-    time: 'New Year Eve',
+    location: 'The Grand Mountain Hotel Matale',
+    date: 'December 30, 2026',
+    time: '6:00 PM',
     category: 'Festival',
     price: 2500,
     priceLabel: 'From Rs. 2,500',
@@ -32,7 +32,7 @@ const fallbackParties = [
     title: 'NYE Celebrations',
     location: 'Betaz Hiriketiya',
     date: 'December 31, 2026',
-    time: 'New Year Eve',
+    time: '5:00 PM',
     category: 'Beach',
     price: 4500,
     priceLabel: 'From Rs. 4,500',
@@ -46,7 +46,7 @@ const fallbackParties = [
     title: "IBIZA - New Year's Eve",
     location: 'IBIZA Mirissa',
     date: 'December 31, 2026',
-    time: 'New Year Eve',
+    time: '7:00 PM',
     category: 'Beach',
     price: 2000,
     priceLabel: 'From Rs. 2,000',
@@ -58,9 +58,9 @@ const fallbackParties = [
   {
     id: 4,
     title: "The Jungle New Year's Eve",
-    location: 'Secret Jungle, Dikwella',
+    location: 'Secret Jungle',
     date: 'December 31, 2026',
-    time: 'New Year Eve',
+    time: '7:00 PM',
     category: 'Festival',
     price: 18000,
     priceLabel: 'Packages from Rs. 18,000',
@@ -73,8 +73,8 @@ const fallbackParties = [
     id: 5,
     title: 'Claw Nightclub Hiriketiya',
     location: 'Claw Nightclub Hiriketiya',
-    date: 'Season listing',
-    time: 'Check official page',
+    date: 'December 31, 2026',
+    time: '9:00 PM',
     category: 'Club',
     price: 5000,
     priceLabel: 'Phase One Rs. 5,000',
@@ -85,10 +85,10 @@ const fallbackParties = [
   },
   {
     id: 6,
-    title: 'Secret Jungle Party - January',
-    location: 'Secret Jungle, Dikwella',
+    title: 'Secret Jungle Party (January Lineup)',
+    location: 'Secret Jungle',
     date: 'January 1, 2027',
-    time: 'Friday night',
+    time: '7:00 PM',
     category: 'Festival',
     price: 10000,
     priceLabel: 'From Rs. 10,000',
@@ -112,15 +112,21 @@ const PartyPage = () => {
   const [isBooking, setIsBooking] = useState(false);
 
   useEffect(() => {
-    fetch('/api/parties')
-      .then((response) => {
-        if (!response.ok) throw new Error('API unavailable');
-        return response.json();
-      })
-      .then(setParties)
-      .catch(() => {
-        // Keep the current listings available if the API is offline.
-      });
+    const refreshParties = () => {
+      fetch('/api/parties?refresh=1')
+        .then((response) => {
+          if (!response.ok) throw new Error('API unavailable');
+          return response.json();
+        })
+        .then(setParties)
+        .catch(() => {
+          // Keep the current listings available if the API is offline.
+        });
+    };
+
+    refreshParties();
+    const interval = window.setInterval(refreshParties, 15 * 60 * 1000);
+    return () => window.clearInterval(interval);
   }, []);
 
   const categories = ['All', 'Club', 'Beach', 'Festival'];
